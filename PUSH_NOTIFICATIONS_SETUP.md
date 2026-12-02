@@ -28,6 +28,29 @@ is worse off than one who knows to check the app.
 
 ---
 
+## The quick way: one button on GitHub
+
+No tools to install. The steps further down do the same thing by hand.
+
+1. **Get a Supabase access token.** In Supabase, click your picture (top right) →
+   **Account preferences** → **Access Tokens** → **Generate new token**. Name it
+   `GitHub notifications setup` and copy it. It is shown once.
+2. **Give it to GitHub, and only to GitHub.** In the app's repository: **Settings → Secrets
+   and variables → Actions → New repository secret**. Name: `SUPABASE_ACCESS_TOKEN`. Paste the
+   token as the value. Never paste it into a chat, an email or a file.
+3. **Press the button.** **Actions** tab → **Set up notifications** → **Run workflow** → **Run
+   workflow**. It takes about two minutes and ends with a green tick.
+
+The workflow creates the signing keys (the private one goes straight into Supabase and is
+never shown), deploys the sender, checks it answers, and prints the **public** key. That
+public key then goes into `.github/workflows/deploy.yml` as `VITE_VAPID_PUBLIC_KEY`, together
+with the sender's address as `VITE_PUSH_FUNCTION_URL`, and notifications switch on at the
+next deploy. Then carry on at [Step 5](#step-5--test-it-on-your-own-phone).
+
+It is safe to run again: it keeps the existing keys, so families stay subscribed.
+
+---
+
 ## Step 1 — Run the database migration
 
 In the Supabase dashboard, open **SQL Editor** and run the contents of:
@@ -81,8 +104,11 @@ supabase secrets set \
   VAPID_PRIVATE_KEY="paste the private key" \
   VAPID_SUBJECT="mailto:lmaa.wilsonville@gmail.com"
 
-supabase functions deploy send-notification
+supabase functions deploy send-notification --no-verify-jwt
 ```
+
+`--no-verify-jwt` is deliberate: the function checks the caller's sign-in and staff role
+itself, and it lets anyone ask it whether it is ready (it answers with the public key only).
 
 `VAPID_SUBJECT` must be a real `mailto:` address — push services use it to contact you
 if something goes wrong with your messages.
