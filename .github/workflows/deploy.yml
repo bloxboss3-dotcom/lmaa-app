@@ -60,8 +60,10 @@ jobs:
           # Push notifications. The VAPID PUBLIC key is safe to publish; the
           # private half belongs only in Supabase (supabase secrets set ...).
           # See PUSH_NOTIFICATIONS_SETUP.md.
-          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY }}
-          VITE_PUSH_FUNCTION_URL: ${{ vars.VITE_PUSH_FUNCTION_URL }}
+          # The academy's values, created by the "Set up notifications"
+          # workflow. A repository variable of the same name overrides either.
+          VITE_VAPID_PUBLIC_KEY: ${{ vars.VITE_VAPID_PUBLIC_KEY || 'BLeQF_FnnIncWqQf6SEPFcLnen_X9kx8CaE3-GtD8tfL3nTnaFf25LH0zDUskHEt6q1jBtIsaFsqvNMsezjNCS0' }}
+          VITE_PUSH_FUNCTION_URL: ${{ vars.VITE_PUSH_FUNCTION_URL || 'https://bbgzlmwyrkmgchzviadh.supabase.co/functions/v1/send-notification' }}
           VITE_FEATURE_LEADERSHIP: ${{ vars.VITE_FEATURE_LEADERSHIP }}
           VITE_FEATURE_FAMILY_ACCOUNTS: ${{ vars.VITE_FEATURE_FAMILY_ACCOUNTS }}
           VITE_APP_VERSION: ${{ github.sha }}
