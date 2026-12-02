@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, useState } from 'react'
 import type {
   InputHTMLAttributes,
   ReactNode,
@@ -6,6 +6,7 @@ import type {
   TextareaHTMLAttributes,
 } from 'react'
 import { cx } from '@/lib/cx'
+import { Icon } from './Icon'
 
 /**
  * Form controls used by the admin area.
@@ -87,6 +88,52 @@ export function TextField({ label, hint, error, className, ...rest }: TextFieldP
         aria-describedby={error ? `${controlId}-error` : hint ? `${controlId}-hint` : undefined}
         className={cx(CONTROL, error ? CONTROL_ERROR : CONTROL_OK)}
       />
+    </FieldShell>
+  )
+}
+
+type PasswordFieldProps = Omit<TextFieldProps, 'type'>
+
+/**
+ * A password box with an eye button to show what was typed. Typing a password
+ * blind on a phone keyboard is how people get locked out of their own account.
+ */
+export function PasswordField({ label, hint, error, className, ...rest }: PasswordFieldProps) {
+  const id = useId()
+  const controlId = rest.id ?? id
+  const [visible, setVisible] = useState(false)
+  return (
+    <FieldShell
+      label={label}
+      hint={hint}
+      error={error}
+      required={rest.required}
+      htmlFor={controlId}
+      className={className}
+    >
+      <div className="relative">
+        <input
+          {...rest}
+          id={controlId}
+          type={visible ? 'text' : 'password'}
+          // Shown or hidden, a password is never something to autocorrect.
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${controlId}-error` : hint ? `${controlId}-hint` : undefined}
+          className={cx(CONTROL, 'pr-12', error ? CONTROL_ERROR : CONTROL_OK)}
+        />
+        <button
+          type="button"
+          onClick={() => setVisible((shown) => !shown)}
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          aria-pressed={visible}
+          className="absolute inset-y-0 right-0 flex w-11 items-center justify-center rounded-r-xl text-ink-500 hover:text-ink-900"
+        >
+          <Icon name={visible ? 'eyeOff' : 'eye'} size={19} />
+        </button>
+      </div>
     </FieldShell>
   )
 }

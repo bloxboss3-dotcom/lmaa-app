@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { useAuth, useRepository } from '@/app/context'
 import { Button } from '@/components/ui/Button'
 import { Card } from '@/components/ui/Card'
-import { TextField } from '@/components/ui/Field'
+import { PasswordField, TextField } from '@/components/ui/Field'
 import { Icon } from '@/components/ui/Icon'
 import { LogoMark } from '@/components/layout/Logo'
 import { useDocumentTitle } from '@/lib/hooks'
@@ -89,9 +89,8 @@ export function AdminLoginScreen() {
                 value={email}
                 onChange={(event) => setEmail(event.target.value)}
               />
-              <TextField
+              <PasswordField
                 label="Password"
-                type="password"
                 autoComplete="current-password"
                 required
                 value={password}
