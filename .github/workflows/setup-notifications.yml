@@ -78,14 +78,14 @@ jobs:
           public=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).publicKey)' "$keys")
           private=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).privateKey)' "$keys")
           echo "::add-mask::$private"
-          supabase secrets set --project-ref "$PROJECT_REF" \
+          supabase secrets set --yes --project-ref "$PROJECT_REF" \
             VAPID_PUBLIC_KEY="$public" \
             VAPID_PRIVATE_KEY="$private" \
             VAPID_SUBJECT="$VAPID_SUBJECT" > /dev/null
           echo "New signing keys created and stored in Supabase."
 
       - name: Deploy the sender
-        run: supabase functions deploy send-notification --project-ref "$PROJECT_REF" --no-verify-jwt
+        run: supabase functions deploy send-notification --project-ref "$PROJECT_REF" --no-verify-jwt --yes
 
       - name: Check the sender is answering
         run: |
