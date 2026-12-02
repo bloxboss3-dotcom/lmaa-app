@@ -17,7 +17,13 @@
  *      is how a browser tells you the user uninstalled or revoked permission.
  *   5. Returns real counts. It never reports success it did not have.
  *
- * Deploy:  supabase functions deploy send-notification
+ * Deployed with --no-verify-jwt: the function checks the caller's token and
+ * staff role itself (step 1), which also works with Supabase's newer signing
+ * keys, and it lets the status check below answer without a sign-in.
+ *
+ * Deploy:  supabase functions deploy send-notification --no-verify-jwt
+ *          (or run the "Set up notifications" workflow on GitHub, which also
+ *          creates the keys)
  * Secrets: supabase secrets set VAPID_PUBLIC_KEY=... VAPID_PRIVATE_KEY=... VAPID_SUBJECT=mailto:...
  * See PUSH_NOTIFICATIONS_SETUP.md.
  */
@@ -46,7 +52,7 @@ interface SubscriptionRow {
 const CORS = {
   'access-control-allow-origin': '*',
   'access-control-allow-headers': 'authorization, content-type',
-  'access-control-allow-methods': 'POST, OPTIONS',
+  'access-control-allow-methods': 'GET, POST, OPTIONS',
 }
 
 function json(body: unknown, status = 200): Response {
@@ -62,13 +68,23 @@ const MAX_MESSAGE = 400
 
 Deno.serve(async (request: Request) => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: CORS })
-  if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405)
 
   const supabaseUrl = Deno.env.get('SUPABASE_URL')
   const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')
   const publicKey = Deno.env.get('VAPID_PUBLIC_KEY')
   const privateKey = Deno.env.get('VAPID_PRIVATE_KEY')
   const subject = Deno.env.get('VAPID_SUBJECT')
+
+  // A status check anyone may make: is the sender deployed, and which PUBLIC
+  // key do devices subscribe with? The public key is in every copy of the app
+  // by design. The private key is never returned by anything.
+  if (request.method === 'GET') {
+    return json({
+      ready: Boolean(supabaseUrl && serviceKey && publicKey && privateKey && subject),
+      publicKey: publicKey ?? null,
+    })
+  }
+  if (request.method !== 'POST') return json({ error: 'Use POST.' }, 405)
 
   if (!supabaseUrl || !serviceKey) {
     return json({ error: 'The function is missing its Supabase configuration.' }, 500)
@@ -140,13 +156,12 @@ Deno.serve(async (request: Request) => {
   // Deliberately a database function rather than a filter built here: the same
   // function backs the "reaches N devices" count the admin screen shows, so
   // the two can never drift apart and promise a different audience.
-  const { data: rows, error: rowsError } = await admin
-    .rpc('push_audience', { p_topic: topic })
-    .returns<SubscriptionRow[]>()
+  const { data: audience, error: rowsError } = await admin.rpc('push_audience', { p_topic: topic })
   if (rowsError) {
     return json({ error: `Could not read the device list: ${rowsError.message}` }, 500)
   }
-  if (!rows?.length) {
+  const rows = (audience ?? []) as SubscriptionRow[]
+  if (!rows.length) {
     return json({
       sent: 0,
       failed: 0,

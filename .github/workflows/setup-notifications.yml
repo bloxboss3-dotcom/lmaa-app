@@ -1,0 +1,117 @@
+# One-click setup for push notifications.
+#
+# Run it from the Actions tab: "Set up notifications" -> "Run workflow".
+# It needs ONE repository secret, SUPABASE_ACCESS_TOKEN (Supabase -> Account ->
+# Access Tokens), added under Settings -> Secrets and variables -> Actions.
+#
+# What it does:
+#   1. Creates the VAPID signing keys, the first time only, and stores them as
+#      Supabase Edge Function secrets. The PRIVATE key is generated here, sent
+#      straight to Supabase, and never printed, saved or committed.
+#   2. Deploys the send-notification function.
+#   3. Asks the deployed function for its status and prints the PUBLIC key,
+#      which is the one value the app needs (and is safe to publish).
+#
+# Safe to run again: existing keys are kept, so families stay subscribed.
+# See PUSH_NOTIFICATIONS_SETUP.md.
+name: Set up notifications
+
+on:
+  workflow_dispatch:
+    inputs:
+      replace_keys:
+        description: 'Create NEW signing keys. Every family must turn notifications on again. Leave off unless the keys were lost or leaked.'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: setup-notifications
+  cancel-in-progress: false
+
+jobs:
+  setup:
+    name: Create keys and deploy the sender
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      PROJECT_REF: bbgzlmwyrkmgchzviadh
+      # Push services use this address to reach the academy about its messages.
+      VAPID_SUBJECT: mailto:lmaa.wilsonville@gmail.com
+    steps:
+      - name: Check the Supabase access token was added
+        run: |
+          if [ -z "$SUPABASE_ACCESS_TOKEN" ]; then
+            echo "::error::The SUPABASE_ACCESS_TOKEN secret is missing. Add it under Settings -> Secrets and variables -> Actions -> New repository secret, then run this again."
+            exit 1
+          fi
+
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up the Supabase CLI
+        uses: supabase/setup-cli@v1
+        with:
+          version: latest
+
+      - name: Create the signing keys (first run only)
+        env:
+          REPLACE_KEYS: ${{ inputs.replace_keys }}
+        run: |
+          set -euo pipefail
+          # Read the list first, and stop if it cannot be read: a failed lookup
+          # must never be mistaken for "no keys yet" and replace the real ones.
+          existing=$(supabase secrets list --project-ref "$PROJECT_REF")
+          if [ "$REPLACE_KEYS" != "true" ] && grep -q 'VAPID_PRIVATE_KEY' <<< "$existing"; then
+            echo "Signing keys already exist. Keeping them, so families stay subscribed."
+            exit 0
+          fi
+          keys=$(npx --yes web-push@3.6.7 generate-vapid-keys --json)
+          public=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).publicKey)' "$keys")
+          private=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).privateKey)' "$keys")
+          echo "::add-mask::$private"
+          supabase secrets set --project-ref "$PROJECT_REF" \
+            VAPID_PUBLIC_KEY="$public" \
+            VAPID_PRIVATE_KEY="$private" \
+            VAPID_SUBJECT="$VAPID_SUBJECT" > /dev/null
+          echo "New signing keys created and stored in Supabase."
+
+      - name: Deploy the sender
+        run: supabase functions deploy send-notification --project-ref "$PROJECT_REF" --no-verify-jwt
+
+      - name: Check the sender is answering
+        run: |
+          set -euo pipefail
+          url="https://$PROJECT_REF.supabase.co/functions/v1/send-notification"
+          status=""
+          for attempt in 1 2 3 4 5 6; do
+            status=$(curl -fsS --max-time 20 "$url" || true)
+            if echo "$status" | grep -q '"ready":true'; then break; fi
+            sleep 10
+          done
+          if ! echo "$status" | grep -q '"ready":true'; then
+            echo "::error::The sender was deployed but is not ready. It answered: $status"
+            exit 1
+          fi
+          public=$(node -e 'process.stdout.write(JSON.parse(process.argv[1]).publicKey)' "$status")
+          {
+            echo "## Notifications are set up"
+            echo ""
+            echo "The sender is deployed and answering."
+            echo ""
+            echo "**Public key** (safe to share; the app needs it):"
+            echo ""
+            echo '```'
+            echo "$public"
+            echo '```'
+            echo ""
+            echo "Next: tell the session building the app that this finished. It adds the public key to the app, and notifications switch on at the next deploy."
+          } >> "$GITHUB_STEP_SUMMARY"
